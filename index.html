@@ -313,12 +313,17 @@ let rec=null,recOn=false,userStop=false;
 function micUI(){const m=$("mic");if(!m)return;m.classList.toggle("on",recOn);m.textContent=recOn?"⏹ 다 말했어 (채점)":"🎤 누르고 말하기"}
 function micToggle(){if(!SR)return;const ta=$("ta");if(!ta||ta.disabled)return;
   if(recOn){userStop=true;try{rec.stop()}catch(e){}return}
-  stopSound();const base=ta.value.trim();
-  rec=new SR();rec.lang="en-US";rec.interimResults=true;rec.continuous=true;rec.maxAlternatives=1;
-  rec.onresult=e=>{let s="";for(let i=0;i<e.results.length;i++)s+=e.results[i][0].transcript+" ";const t=$("ta");if(t)t.value=(base+" "+s).replace(/\s+/g," ").trim()};
-  rec.onerror=e=>{if(e.error==="not-allowed"||e.error==="service-not-allowed")toast("마이크·음성 인식을 허용해 줘 (설정 → Safari → 마이크)");else if(e.error==="no-speech")toast("소리가 안 들렸어. 다시 눌러 봐!");else if(e.error!=="aborted")toast("음성 인식이 끊겼어. 다시 눌러 봐!")};
-  rec.onend=()=>{const wasUser=userStop;recOn=false;userStop=false;micUI();const t=$("ta");if(wasUser&&t&&t.value.trim()&&!t.disabled)check();else if(t&&t.value.trim()&&!t.disabled)toast("멈췄어. 더 말하려면 🎤, 다 했으면 확인!")};
-  try{rec.start();recOn=true;userStop=false}catch(e){toast("마이크를 못 켰어. 다시 눌러 봐!")}micUI()}
+  stopSound();let committed=ta.value.trim(),silent=0;userStop=false;
+  rec=new SR();rec.lang="en-US";rec.interimResults=true;rec.continuous=false;rec.maxAlternatives=1;
+  rec.onresult=e=>{let fin="",int="";for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript;if(e.results[i].isFinal)fin+=t+" ";else int+=t}
+    if(fin.trim()){committed=(committed+" "+fin).replace(/\s+/g," ").trim();silent=0}
+    const t=$("ta");if(t)t.value=(committed+" "+int).replace(/\s+/g," ").trim()};
+  rec.onerror=e=>{if(e.error==="not-allowed"||e.error==="service-not-allowed"){userStop=true;toast("마이크를 허용해 줘 (주소창 옆 자물쇠 → 권한 → 마이크)")}else if(e.error==="no-speech"){silent++}else if(e.error!=="aborted"){userStop=true;toast("음성 인식이 끊겼어. 다시 눌러 봐!")}};
+  rec.onend=()=>{const t=$("ta");if(t)t.value=committed;
+    if(!userStop&&recOn&&silent<2&&t&&!t.disabled){try{rec.start();return}catch(e){}}
+    const wasUser=userStop;recOn=false;userStop=false;micUI();
+    if(t&&t.value.trim()&&!t.disabled){if(wasUser)check();else toast("멈췄어. 더 말하려면 🎤, 다 했으면 확인!")}else if(silent>=2)toast("소리가 안 들렸어. 🎤 누르고 크게 말해 봐!")};
+  try{rec.start();recOn=true}catch(e){toast("마이크를 못 켰어. 다시 눌러 봐!")}micUI()}
 async function unlock(pw){
   const r=await fetch("d.bin",{cache:"no-store"});const buf=new Uint8Array(await r.arrayBuffer());
   const salt=buf.slice(0,16),iv=buf.slice(16,28),ct=buf.slice(28);
